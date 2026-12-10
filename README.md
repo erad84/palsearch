@@ -6,7 +6,19 @@ Assisted by Cursor/Grok
 
 palsearch (Palindrome Search) is a program I developed over several weeks to try and push the boundary of where we've searched for palindrome matches in base 2, 10 and 16 numbers. I was inspired by the podcast [*The Rest Is Science*, "Is 100 Better Than 101?"](https://www.youtube.com/watch?v=mvUSeUl29d0) (1 November 2026, Michael Stevens and Hannah Fry) and upon hearing it had been 16 years since the last search, and having dabbled with AI coding recently, I thought I'd try my hand at seeing if I could find a match, or at the very least push the boundary further of what's been searched.
 
-A search for integers that are palindromes in base 2, base 10, and base 16 at once. The single-digit examples are 1, 3, 5, 7, and 9. This program generates only the numbers that are already palindromes in both base 2 and base 16, then drops whole branches as soon as the decimal digits cannot form a palindrome.
+It seems I wasn't the only one inspired to search further, as three more results came out while this project was in development:
+
+- Parikshit Misra, 4 November 2026, cleared 109 hex digits, with the 110-digit leading-5 family left open.
+- Mudit Atrey, November 2026, cleared 118 hex digits (nothing new below 2^472).
+- [mtschoen/multibase-palindrome-search](https://github.com/mtschoen/multibase-palindrome-search), 2 November 2026, cleared families 1, 3, 5 and 7 through 64 hex digits and families 9 and F through 63, which together is every integer below 2^255.
+
+Whereas some of those were about trying to form a mathematical proof, or just seeing what they could achieve, my palsearch started life as a "just see how far we can get" project and soon turned into something of a mini computer science project, as I attempted to increase its efficiency and speed over the course of its development.
+
+In the end, after exploring culling techniques and self-tuning methods, right down to trying to maximise the use of the Infinity Cache on my GPU to speed up random memory searches (which unfortunately failed), I managed to achieve an 832% speedup.
+
+However, at hex lengths beyond 142, at least on my system, you're starting to look at days to increase a family length by 1. So I stopped the search at a fairly round 3 days of wall time.
+
+palsearch searches for integers that are palindromes in base 2, base 10, and base 16 at once. The single-digit examples are 1, 3, 5, 7, and 9. This program generates only the numbers that are already palindromes in both base 2 and base 16, then drops whole branches as soon as the decimal digits cannot form a palindrome.
 
 The run published here stopped on 10 December 2026 after 73 hours 38 minutes of search time. Families 5, 7, 9, and F have all been cleared through 142 hexadecimal digits. Families 1 and 3 have been cleared through 5,150,289,922 hexadecimal digits. The only hits are the five single-digit numbers above.
 
