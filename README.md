@@ -8,13 +8,13 @@ palsearch (Palindrome Search) is a program I developed over several weeks to try
 
 It seems I wasn't the only one inspired to search further, as three more results came out while this project was in development:
 
-- Parikshit Misra, 4 November 2026, cleared 109 hex digits, with the 110-digit leading-5 family left open.
-- Mudit Atrey, November 2026, cleared 118 hex digits (nothing new below 2^472).
+- [Parikshit Misra](https://blog.perryizgr8.com/projects/maths/2026/11/04/searching-for-a-palindrome-in-three-bases.html), 4 November 2026, cleared 109 hex digits, with the 110-digit leading-5 family left open.
+- [Mudit Atrey](https://atrey.app/writeups/palindromes-base-2-10-16), November 2026, cleared 118 hex digits (nothing new below 2^472).
 - [mtschoen/multibase-palindrome-search](https://github.com/mtschoen/multibase-palindrome-search), 2 November 2026, cleared families 1, 3, 5 and 7 through 64 hex digits and families 9 and F through 63, which together is every integer below 2^255.
 
-Whereas some of those were about trying to form a mathematical proof, or just seeing what they could achieve, my palsearch started life as a "just see how far we can get" project and soon turned into something of a mini computer science project, as I attempted to increase its efficiency and speed over the course of its development.
+Whereas some of those were about trying to form a mathematical proof, or just seeing what they could achieve, my palsearch started life as a "just see how far we can get" project and soon turned into something of a mini computer science project, as I attempted to increase its efficiency and speed over the course of its development, so I could maximise how far my PC could search within a reasonable time frame.
 
-In the end, after exploring culling techniques and self-tuning methods, right down to trying to maximise the use of the Infinity Cache on my GPU to speed up random memory searches (which unfortunately failed), I managed to achieve an 832% speedup.
+In the end, after exploring culling techniques and self-tuning methods, right down to trying to maximise the use of the Infinity Cache on my GPU to speed up random memory searches (which unfortunately proved unfruitful), I managed to achieve an 832% speedup.
 
 However, at hex lengths beyond 142, at least on my system, you're starting to look at days to increase a family length by 1. So I stopped the search at a fairly round 3 days of wall time.
 
@@ -23,6 +23,8 @@ palsearch searches for integers that are palindromes in base 2, base 10, and bas
 The run published here stopped on 10 December 2026 after 73 hours 38 minutes of search time. Families 5, 7, 9, and F have all been cleared through 142 hexadecimal digits. Families 1 and 3 have been cleared through 5,150,289,922 hexadecimal digits. The only hits are the five single-digit numbers above.
 
 Check the proof before trusting that bound: `palsearch --verify`.
+
+palsearch was programmed and designed for anyone else to pick it up and continue the search, either from scratch or from where I've left off. Simply download `palsearch.exe` from the [releases page](https://github.com/erad84/palsearch/releases/tag/v0.3.0) as well as the 3 txt files found in the `run` folder. Choosing "n" on first start will allow palsearch to benchmark your system and configure itself optimally for best speed on your system before picking up where the checkpoint left off. Subsequent launches will allow you to skip the test as the configuration for your system is saved to the checkpoint when exited correctly (Ctrl + C at the terminal).
 
 ## Abstract
 
@@ -137,7 +139,7 @@ During the search, a job of at least 20 seconds that waited on its helpers for m
 
 ## What was measured and left off
 
-Bucketed probing of the GPU's Infinity Cache was faster in a small probe and slower on the full search. On a fixed slice of family F at 120 hex digits the search fell from about 2.1×10^9 nodes per second to about 1.5×10^9. That probing is off. This is not a claim that the current shader is optimal.
+Bucketed probing of the GPU's Infinity Cache was faster in a small probe and slower on the full search. In the standalone 4 GiB microbenchmark (`bench_bucketed_bloom`, 256M probes), random GDDR6 probing ran at 2.29 billion probes per second (117.2 ms), whereas bucketed Infinity Cache probing with an LDS radix scatter finished in 61.1 ms (1.92× faster overall, with the probe phase itself reaching 5.97 billion probes per second, 2.6× faster). On the full search, however, a fixed slice of family F at 120 hex digits fell from about 2.1×10^9 nodes per second to about 1.5×10^9. That probing is off. This is not a claim that the current shader is optimal. However, after many rounds of trying to increase search speed on the GPU, memory bandwidth and latency on the card ultimately became the bottleneck for further progression. Though at about 84% usage, the GPU was pretty much maxed out as is.
 
 A dual-lattice certificate published by Mudit Atrey is implemented as `DualWindow` in `src/prune.rs` and left off. On family 5 at 72 hex digits it rejected 414 nodes the bitmap had kept, about 0.6% fewer nodes, in the same time, so it was not put in the GPU shader. See Credits.
 
@@ -223,17 +225,17 @@ These are not measurements. For each dense family the growth per extra hex digit
 
 Projected hours if that many further digits are each searched in full, starting from the later of those two lengths:
 
-| Steps ahead | Family 5 | Family 7 | Family 9 | Family F |
-| ---: | ---: | ---: | ---: | ---: |
-| 1 | 5.7 | 3.6 | 63.5 | 17.1 |
-| 2 | 8.2 | 5.4 | 191 | 51 |
-| 3 | 11.8 | 8.0 | 572 | 154 |
-| 4 | 16.9 | 11.9 | 1,715 | 461 |
-| 5 | 24.1 | 17.6 | 5,144 | 1,384 |
-| 6 | 34.6 | 26.1 | 15,431 | 4,152 |
-| 7 | 49.6 | 38.7 | 46,294 | 12,455 |
-| 8 | 71.0 | 57.3 | 138,882 | 37,366 |
-| Sum of the eight | 222 | 169 | 208,292 | 56,040 |
+| Steps ahead | Family 5 | Family 7 | Family 9 | Family F | Total |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 5.7 | 3.6 | 63.5 | 17.1 | 89.9 |
+| 2 | 8.2 | 5.4 | 191 | 51 | 256 |
+| 3 | 11.8 | 8.0 | 572 | 154 | 746 |
+| 4 | 16.9 | 11.9 | 1,715 | 461 | 2,205 |
+| 5 | 24.1 | 17.6 | 5,144 | 1,384 | 6,570 |
+| 6 | 34.6 | 26.1 | 15,431 | 4,152 | 19,644 |
+| 7 | 49.6 | 38.7 | 46,294 | 12,455 | 58,837 |
+| 8 | 71.0 | 57.3 | 138,882 | 37,366 | 176,376 |
+| Sum of the eight | 222 | 169 | 208,292 | 56,040 | 264,723 |
 
 Family 5's one-step projection, 5.7 hours for length 142, is an example of the difference. Length 142 of family 5 was skipped. The projection is what a searched length would have cost.
 
