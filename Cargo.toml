@@ -1,0 +1,15 @@
+[package]
+name = "palsearch"
+version = "0.3.0"
+edition = "2021"
+description = "Search for multi-digit integers that are palindromes in base 2, 10, and 16"
+license = "MIT"
+publish = false
+
+[[bin]]
+name = "palsearch"
+path = "src/main.rs"
+
+[dependencies]
+pollster = "1"
+wgpu = "30"

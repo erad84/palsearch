@@ -1,0 +1,30 @@
+Hit 1: 1
+  search time: 0:00
+  decimal:     1
+  binary:      1
+  hexadecimal: 1
+
+Hit 2: 3
+  search time: 0:00
+  decimal:     3
+  binary:      11
+  hexadecimal: 3
+
+Hit 3: 5
+  search time: 0:00
+  decimal:     5
+  binary:      101
+  hexadecimal: 5
+
+Hit 4: 7
+  search time: 0:00
+  decimal:     7
+  binary:      111
+  hexadecimal: 7
+
+Hit 5: 9
+  search time: 0:00
+  decimal:     9
+  binary:      1001
+  hexadecimal: 9
+

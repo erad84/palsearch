@@ -1,0 +1,4 @@
+[toolchain]
+# The GNU toolchain links build scripts with the same MinGW GCC as the program,
+# so no Visual Studio linker is needed.
+channel = "stable-x86_64-pc-windows-gnu"

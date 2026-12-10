@@ -1,0 +1,8 @@
+/target/
+/target-*/
+/backup/
+/.cargo/
+/.cursor/
+/ab-*
+*.spv
+/*.txt
