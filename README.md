@@ -26,6 +26,9 @@ Check the proof before trusting that bound: `palsearch --verify`.
 
 palsearch was programmed and designed for anyone else to pick it up and continue the search, either from scratch or from where I've left off. Simply download `palsearch.exe` from the [releases page](https://github.com/erad84/palsearch/releases/tag/v0.3.0) as well as the 3 txt files found in the `run` folder. Choosing "n" on first start will allow palsearch to benchmark your system and configure itself optimally for best speed on your system before picking up where the checkpoint left off. Subsequent launches will allow you to skip the test as the configuration for your system is saved to the checkpoint when exited correctly (Ctrl + C at the terminal).
 
+![A palsearch screenshot while the search was running](assets/palsearch-screenshot.png)
+*A palsearch screenshot while the search was running.*
+
 ## Abstract
 
 Every positive integer that is a palindrome in both base 2 and base 16 falls into one of six families, named by its leading hex digit: 1, 3, 5, 7, 9, and F. Families 5, 7, 9, and F have four choices for each free hex digit. They are searched by a pruning tree on the CPU and, when it helps, on a GPU. Families 1 and 3 have two choices. Their trees die out within a few levels, so they are searched on the CPU alone, with no length limit.
