@@ -1,6 +1,10 @@
 # palsearch
 
-**Mark Williams**
+**Author:** Mark Williams
+
+Assisted by Cursor/Grok
+
+palsearch (Palindrome Search) is a program I developed over several weeks to try and push the boundary of where we've searched for palindrome matches in base 2, 10 and 16 numbers. I was inspired by the podcast [*The Rest Is Science*, "Is 100 Better Than 101?"](https://www.youtube.com/watch?v=mvUSeUl29d0) (1 November 2026, Michael Stevens and Hannah Fry) and upon hearing it had been 16 years since the last search, and having dabbled with AI coding recently, I thought I'd try my hand at seeing if I could find a match, or at the very least push the boundary further of what's been searched.
 
 A search for integers that are palindromes in base 2, base 10, and base 16 at once. The single-digit examples are 1, 3, 5, 7, and 9. This program generates only the numbers that are already palindromes in both base 2 and base 16, then drops whole branches as soon as the decimal digits cannot form a palindrome.
 
@@ -176,21 +180,21 @@ The five hits, from `run/hit.txt`, are the single digits. Each was found at the 
 
 Hours below are the sum of `secs` on `job` lines in the proof, for that family and hex length. A skip is a length the proof ruled out without a search. `0` is a logged job whose recorded time rounds to nothing. Lengths before 130 are in the proof; they are shorter than these.
 
-| Hex digits | Family 5 | Family 7 | Family 9 | Family F |
-| ---: | ---: | ---: | ---: | ---: |
-| 130 | 0.07 | 0.01 | 0 | 0.14 |
-| 131 | 0.27 | skip | 0.09 | 0.43 |
-| 132 | 0 | 0 | 0.46 | skip |
-| 133 | skip | skip | 0.21 | 0.98 |
-| 134 | skip | skip | 0.73 | skip |
-| 135 | 0.88 | 0.34 | skip | 0.40 |
-| 136 | 0.29 | skip | 2.56 | 1.34 |
-| 137 | 1.08 | skip | 2.21 | 1.11 |
-| 138 | 0.73 | skip | 0.55 | 2.85 |
-| 139 | 5.84 | skip | 1.05 | skip |
-| 140 | 2.79 | 2.46 | skip | 0.32 |
-| 141 | 4.00 | skip | 4.35 | skip |
-| 142 | skip | skip | 21.17 | 5.70 |
+| Hex digits | Family 5 | Family 7 | Family 9 | Family F | Total |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 130 | 0.07 | 0.01 | 0 | 0.14 | 0.22 |
+| 131 | 0.27 | skip | 0.09 | 0.43 | 0.79 |
+| 132 | 0 | 0 | 0.46 | skip | 0.46 |
+| 133 | skip | skip | 0.21 | 0.98 | 1.19 |
+| 134 | skip | skip | 0.73 | skip | 0.73 |
+| 135 | 0.88 | 0.34 | skip | 0.40 | 1.62 |
+| 136 | 0.29 | skip | 2.56 | 1.34 | 4.19 |
+| 137 | 1.08 | skip | 2.21 | 1.11 | 4.40 |
+| 138 | 0.73 | skip | 0.55 | 2.85 | 4.13 |
+| 139 | 5.84 | skip | 1.05 | skip | 6.89 |
+| 140 | 2.79 | 2.46 | skip | 0.32 | 5.57 |
+| 141 | 4.00 | skip | 4.35 | skip | 8.35 |
+| 142 | skip | skip | 21.17 | 5.70 | 26.87 |
 
 A skipped length can be a single line in the log. The next searched length of the same family can be many hours. The column is not a smooth curve. At 142 hex digits, family 5 was skipped because its fixed leading places fail, and family 7 was skipped because of an even first digit. Family 9, at 21.17 hours, is the long search at that length. Family F, at 5.70 hours, was partly skipped and partly searched.
 
@@ -236,11 +240,11 @@ About five and a half weeks, from 2 November 2026 to this publication. The proof
 - **17 November.** Combined CPU and GPU bench measured 1.43×10^9 nodes per second (1.28×10^9 during the sweep). A GPU-only slice of family F at 120 hex digits measured 1.57×10^9 at 29 levels and 1.61×10^9 at 28. The bench on this machine moved toward 0 dense CPU threads beside the GPU.
 - **8–10 December.** Shader tuning on the RX 9070 XT. A fixed slice of family F at 120 hex digits measured 2.14×10^9 to 2.18×10^9 nodes per second. The saved bench on 10 December recorded 2.19×10^9 with 0 dense threads, and the live search that day was about 2.0×10^9. Bucketed Infinity Cache probing was tried and left off. One lowest-priority thread for families 1 and 3 was added beside the GPU. The startup bench gained the helper sweep described above, and a starved GPU was allowed to add helpers with no fixed ceiling, giving the same number of dense workers back on the next job.
 
-There is no single percentage speedup across the whole period. The 3 November figure counts candidates. From 13 November on, the figures count tree nodes.
+From the first GPU measurement on 13 November, 2.34×10^8 nodes per second, to 2.18×10^9 on 10 December, the search became 9.3 times as fast, a gain of 832%. Both of those figures count tree nodes. The 3 November figure counts candidates, so it is not part of that comparison.
 
 ## Continuing the search
 
-Copy `run/checkpoint.txt`, `run/proof.txt`, and `run/hit.txt` into the working directory, or pass `--checkpoint`, `--proof`, and `--hit`. Build a release binary and start `palsearch`. On different hardware, answer `n` to the question about keeping the saved bench. The search does not stop on its own. Ctrl+C saves and exits.
+Copy `run/checkpoint.txt`, `run/proof.txt`, and `run/hit.txt` into the working directory, or pass `--checkpoint`, `--proof`, and `--hit`. Build a release binary and start `palsearch`. On a different machine, answer `n` when asked whether to keep the saved bench. That runs the startup tests again, so palsearch can configure its threads and GPU for the best search speed on that system. The search does not stop on its own. Ctrl+C saves and exits.
 
 ## Credits
 
