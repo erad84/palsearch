@@ -144,7 +144,7 @@ During the search, a job of at least 20 seconds that waited on its helpers for m
 
 Bucketed probing of the GPU's Infinity Cache was faster in a small probe and slower on the full search. In the standalone 4 GiB microbenchmark (`bench_bucketed_bloom`, 256M probes), random GDDR6 probing ran at 2.29 billion probes per second (117.2 ms), whereas bucketed Infinity Cache probing with an LDS radix scatter finished in 61.1 ms (1.92× faster overall, with the probe phase itself reaching 5.97 billion probes per second, 2.6× faster). On the full search, however, a fixed slice of family F at 120 hex digits fell from about 2.1×10^9 nodes per second to about 1.5×10^9. That probing is off. This is not a claim that the current shader is optimal. However, after many rounds of trying to increase search speed on the GPU, memory bandwidth and latency on the card ultimately became the bottleneck for further progression. Though at about 84% usage, the GPU was pretty much maxed out as is.
 
-A dual-lattice certificate published by Mudit Atrey is implemented as `DualWindow` in `src/prune.rs` and left off. On family 5 at 72 hex digits it rejected 414 nodes the bitmap had kept, about 0.6% fewer nodes, in the same time, so it was not put in the GPU shader. See Credits.
+A dual-lattice certificate published by Mudit Atrey is implemented as `DualWindow` in `src/prune.rs` and left off. On family 5 at 72 hex digits it rejected 414 nodes the bitmap had kept, about 0.6% fewer nodes, in the same time frame, thus no speedup was gained, so it was not put in the GPU shader. See Credits.
 
 ## The proof
 
