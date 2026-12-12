@@ -312,6 +312,7 @@ This search was started because of *The Rest Is Science*, “Is 100 Better Than 
 - Parikshit Misra, [Searching for a palindrome in three number systems](https://blog.perryizgr8.com/projects/maths/2026/11/04/searching-for-a-palindrome-in-three-bases.html) (4 November 2026). Shaped the working search. The outside-in 2-adic suffix test and the 5-adic residue tables are the cuts this program runs, adapting Eshed Schacham's 2022 binary/decimal search. Misra's lattice cut was looked at on 12 November and not added. His published complete bound is 109 hex digits, with the 110-digit leading-5 family left open.
 - Mudit Atrey, [Nothing New Below 2^472](https://atrey.app/writeups/palindromes-base-2-10-16) (November 2026). His dual-lattice certificate is in the source as `DualWindow` and is off in this run, for the reason given above. His published bound is nothing below 2^472 except 0, 1, 3, 5, 7, and 9.
 - [mtschoen/multibase-palindrome-search](https://github.com/mtschoen/multibase-palindrome-search) was checked against the history of this project. Nothing in the source takes a method from it. That search enumerates bit orbits. This one walks a pruning tree. It is listed here only as another published bound: nothing below 2^255, with the 64-digit families 9 and F left incomplete.
+- OEIS [A007632](https://oeis.org/A007632), Numbers that are palindromic in bases 2 and 10. The sequence of known base-2/10 double palindromes; Mudit Atrey's comment there records that no term above 9 below 2^472 is also a palindrome in base 16.
 
 ## License
 
