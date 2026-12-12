@@ -20,7 +20,7 @@
 //! Numbers are kept as exact decimal limbs (base 10^18) plus their low 128
 //! bits, so there is no fixed upper size beyond `MAX_DL` limbs.
 
-use crate::search::Family;
+use crate::search::{Family, FAMILIES};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
@@ -856,7 +856,6 @@ fn or_shifted(src: &[u64], m: u64, shifts: &[u64], threads: usize) -> Vec<u64> {
 
 impl Tree {
     /// The whole length, or its first part when it has to be split.
-    #[cfg(test)]
     pub fn new(family: &Family, n: usize) -> Tree {
         Self::new_part(family, n, 0)
     }
@@ -1055,11 +1054,46 @@ impl Tree {
         tree
     }
 
+    /// Shift every candidate by a non-negative decimal offset `c`
+    /// (represented as `offset_lo` in base-10^9 limbs and `offset_low = c mod 2^128`)
+    /// so the tree searches `N + c` through the exact same pruning pipeline.
+    /// Used by planted-solution checks (`--planted` and the unit tests).
+    pub fn apply_offset(&mut self, offset_lo: &Limbs, offset_low: u128) {
+        add_into(&mut self.top.lo, offset_lo, self.dl);
+        self.top.low = self.top.low.wrapping_add(offset_low);
+        let max_len = {
+            let mut max = self.top.lo;
+            add_into(&mut max, &self.r[0], self.dl);
+            dec_len(&max, self.dl) as usize
+        };
+        while self.pow_digit.len() <= max_len {
+            let t = self.pow_digit.len();
+            let mut power = 1u128;
+            for _ in 0..t {
+                power = power.wrapping_mul(10);
+            }
+            let mut row = [0u128; 10];
+            for (d, slot) in row.iter_mut().enumerate() {
+                *slot = power.wrapping_mul(d as u128);
+            }
+            self.pow_digit.push(row);
+            self.pow5_digit.push([0u64; 10]);
+        }
+        self.dead = false;
+        let mut st = self.top;
+        for (k, &d) in self.prefix.iter().enumerate() {
+            if !self.dead && !self.extend(k, &mut st) {
+                self.dead = true;
+            }
+            st = self.child(k, &st, d as usize);
+        }
+        self.root = st;
+    }
+
     /// Build the cut layers `(j, free places)`, using up to `threads` threads.
     /// A layer with one more free place than an already built layer of the
     /// same `j` is that layer shifted by each alphabet value and OR-ed, which
     /// streams through the bitmap instead of writing every sum at random.
-    #[cfg(test)]
     pub fn build_cuts(&mut self, layers: &[(u32, usize)], threads: usize) {
         self.build_cuts_with(layers, threads, &|_, _, _, _| None);
     }
@@ -2244,6 +2278,249 @@ pub fn unit_levels(tree: &Tree) -> usize {
     }
 }
 
+/// Construct a non-negative offset `c = P0 - N0` where `N0` is the base-2/16
+/// palindrome at `digits` (length `f = (n - 1) / 2`, each in `0..base`) and
+/// `P0 >= N0` is a decimal palindrome of the same decimal length.
+/// Returns `(c_limbs, c_low, part, leaf_index_within_part)`.
+pub fn plant_for_digits(
+    family: usize,
+    n: usize,
+    start: usize,
+    digits: &[u8],
+) -> (Limbs, u128, u128, u128) {
+    let fam = &FAMILIES[family];
+    let base = fam.alphabet.len() as u128;
+    let f = (n - 1) / 2;
+    assert_eq!(digits.len(), f);
+    let mut part = 0u128;
+    for &d in &digits[..start] {
+        part = part * base + d as u128;
+    }
+    let mut leaf_index = 0u128;
+    for &d in &digits[start..] {
+        leaf_index = leaf_index * base + d as u128;
+    }
+    let tree = Tree::with_prefix(fam, n, start, part);
+    let n0_limbs = tree.decimal(leaf_index);
+    let s = dec_string(&n0_limbs, tree.dl);
+    let len = s.len();
+    let half = (len + 1) / 2;
+    let mut prefix_digits: Vec<u8> = s.bytes().take(half).map(|b| b - b'0').collect();
+    let make_pal = |pref: &[u8]| -> String {
+        let mut out = String::with_capacity(len);
+        for &d in pref {
+            out.push((b'0' + d) as char);
+        }
+        for &d in pref[..len - half].iter().rev() {
+            out.push((b'0' + d) as char);
+        }
+        out
+    };
+    let mut p0_str = make_pal(&prefix_digits);
+    if p0_str < s {
+        let mut carry = 1u8;
+        for d in prefix_digits.iter_mut().rev() {
+            let sum = *d + carry;
+            if sum >= 10 {
+                *d = sum - 10;
+                carry = 1;
+            } else {
+                *d = sum;
+                carry = 0;
+                break;
+            }
+        }
+        assert_eq!(carry, 0, "planted prefix overflowed");
+        p0_str = make_pal(&prefix_digits);
+    }
+    assert!(p0_str >= s);
+    assert_eq!(p0_str.len(), len);
+    let mut p0_limbs = [0u64; MAX_DL];
+    let mut p0_low = 0u128;
+    for b in p0_str.bytes() {
+        let d = (b - b'0') as u64;
+        p0_low = p0_low.wrapping_mul(10).wrapping_add(d as u128);
+        let mut carry = d;
+        for limb in p0_limbs.iter_mut().take(tree.dl) {
+            let v = *limb * 10 + carry;
+            *limb = v % BASE;
+            carry = v / BASE;
+        }
+        assert_eq!(carry, 0);
+    }
+    let mut n0_low = 0u128;
+    for b in s.bytes() {
+        n0_low = n0_low.wrapping_mul(10).wrapping_add((b - b'0') as u128);
+    }
+    let mut c_limbs = [0u64; MAX_DL];
+    let mut borrow = 0u64;
+    for i in 0..tree.dl {
+        let a = p0_limbs[i];
+        let b = n0_limbs[i] + borrow;
+        if a >= b {
+            c_limbs[i] = a - b;
+            borrow = 0;
+        } else {
+            c_limbs[i] = a + BASE - b;
+            borrow = 1;
+        }
+    }
+    assert_eq!(borrow, 0);
+    let c_low = p0_low.wrapping_sub(n0_low);
+    (c_limbs, c_low, part, leaf_index)
+}
+
+/// Plant known decimal palindromes across dense families and confirm the CPU
+/// pruning pipeline finds every one. Exit code 0 on success.
+pub fn run_planted(threads: usize) -> i32 {
+    let never = || false;
+    let lengths = [20usize, 40, 80, 100, 120, 142];
+    let cut_threads = threads.max(1);
+    let mut found = 0usize;
+    let mut failed = false;
+    println!(
+        "Planted solutions (CPU): {} lengths × 4 dense families = {} cases.",
+        lengths.len(),
+        lengths.len() * 4
+    );
+    for family in 2..6 {
+        for &n in &lengths {
+            let f = (n - 1) / 2;
+            let start = f.saturating_sub(14);
+            let digits: Vec<u8> = (0..f)
+                .map(|k| ((k * 3 + family * 7 + n) % 4) as u8)
+                .collect();
+            let (c_limbs, c_low, part, leaf_index) = plant_for_digits(family, n, start, &digits);
+            let mut tree = Tree::with_prefix(&FAMILIES[family], n, start, part);
+            let layers = default_cut_layers(&tree, 64 << 20);
+            tree.build_cuts(&layers, cut_threads);
+            tree.apply_offset(&c_limbs, c_low);
+            if tree.dead {
+                println!(
+                    "FAIL family {} n={n}: planted solution killed in prefix",
+                    FAMILIES[family].name
+                );
+                failed = true;
+                continue;
+            }
+            let a = leaf_index.saturating_sub(4096);
+            let b = (leaf_index + 4096).min(tree.count);
+            let mut visit = Visit::new(&never);
+            tree.search_range(a, b, &mut visit);
+            if visit.hits.contains(&leaf_index) {
+                println!(
+                    "PASS family {} n={n} leaf={leaf_index}",
+                    FAMILIES[family].name
+                );
+                found += 1;
+            } else {
+                println!(
+                    "FAIL family {} n={n} leaf={leaf_index}: planted solution missed",
+                    FAMILIES[family].name
+                );
+                failed = true;
+            }
+        }
+    }
+    if failed || found != lengths.len() * 4 {
+        println!("Result: FAIL ({found}/{} found)", lengths.len() * 4);
+        1
+    } else {
+        println!("Result: PASS ({found}/{} found)", lengths.len() * 4);
+        0
+    }
+}
+
+/// Confirm pruned search (bitmaps + Bloom) matches unpruned and brute-force
+/// on small lengths. Exit code 0 on success.
+pub fn run_weak_pal(threads: usize) -> i32 {
+    let never = || false;
+    let cut_threads = threads.max(1);
+    let mut failed = false;
+    println!("Weak-palindrome / pruned-vs-unpruned agreement:");
+    for family in 2..6 {
+        for n in [8usize, 10, 12, 14] {
+            let base_tree = Tree::new(&FAMILIES[family], n);
+            let mut cut_tree = Tree::new(&FAMILIES[family], n);
+            let layers = default_cut_layers(&cut_tree, 64 << 20);
+            cut_tree.build_cuts(&layers, cut_threads);
+
+            let mut v_base = Visit::new(&never);
+            let mut v_cut = Visit::new(&never);
+            base_tree.search_range(0, base_tree.count, &mut v_base);
+            cut_tree.search_range(0, cut_tree.count, &mut v_cut);
+            if v_cut.hits != v_base.hits || v_cut.leaves != v_base.leaves {
+                println!(
+                    "FAIL family {} n={n}: pruned vs unpruned mismatch (hits {} vs {}, leaves {} vs {})",
+                    FAMILIES[family].name,
+                    v_cut.hits.len(),
+                    v_base.hits.len(),
+                    v_cut.leaves.len(),
+                    v_base.leaves.len()
+                );
+                failed = true;
+            } else {
+                println!(
+                    "PASS family {} n={n}: pruned matches unpruned ({} hits, {} leaves)",
+                    FAMILIES[family].name,
+                    v_cut.hits.len(),
+                    v_cut.leaves.len()
+                );
+            }
+        }
+    }
+    for family in 2..6 {
+        for n in [12usize, 14] {
+            let f = (n - 1) / 2;
+            let digits: Vec<u8> = (0..f).map(|k| ((k + family) % 4) as u8).collect();
+            let (c_limbs, c_low, _, leaf_index) = plant_for_digits(family, n, 0, &digits);
+            let mut tree = Tree::new(&FAMILIES[family], n);
+            let layers = default_cut_layers(&tree, 64 << 20);
+            tree.build_cuts(&layers, cut_threads);
+            tree.apply_offset(&c_limbs, c_low);
+
+            let mut visit = Visit::new(&never);
+            tree.search_range(0, tree.count, &mut visit);
+            if !visit.hits.contains(&leaf_index) {
+                println!(
+                    "FAIL family {} n={n}: planted leaf {leaf_index} missed by pruned search",
+                    FAMILIES[family].name
+                );
+                failed = true;
+                continue;
+            }
+            let mut brute_hits = Vec::new();
+            for idx in 0..tree.count {
+                let val = tree.decimal(idx);
+                let s = dec_string(&val, tree.dl);
+                if s.bytes().eq(s.bytes().rev()) {
+                    brute_hits.push(idx);
+                }
+            }
+            if visit.hits != brute_hits {
+                println!(
+                    "FAIL family {} n={n}: pruned vs brute-force mismatch",
+                    FAMILIES[family].name
+                );
+                failed = true;
+            } else {
+                println!(
+                    "PASS family {} n={n}: pruned matches brute-force ({} hits, planted leaf {leaf_index})",
+                    FAMILIES[family].name,
+                    visit.hits.len()
+                );
+            }
+        }
+    }
+    if failed {
+        println!("Result: FAIL");
+        1
+    } else {
+        println!("Result: PASS");
+        0
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2875,5 +3152,15 @@ mod tests {
             assert_eq!(hex.len(), n);
             assert_eq!(decimal.len() as u32, dec_len(&tree.decimal(index), tree.dl));
         }
+    }
+
+    #[test]
+    fn planted_solutions_found_at_full_size() {
+        assert_eq!(run_planted(1), 0);
+    }
+
+    #[test]
+    fn weak_palindromes_pruned_matches_unpruned() {
+        assert_eq!(run_weak_pal(1), 0);
     }
 }

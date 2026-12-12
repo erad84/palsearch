@@ -24,7 +24,7 @@ The run published here stopped on 10 December 2026 after 73 hours 38 minutes of 
 
 Check the proof before trusting that bound: `palsearch --verify`.
 
-palsearch was programmed and designed for anyone else to pick it up and continue the search, either from scratch or from where I've left off. Simply download `palsearch.exe` from the [releases page](https://github.com/erad84/palsearch/releases/tag/v0.3.0) as well as the 3 txt files found in the `run` folder. Choosing "n" on first start will allow palsearch to benchmark your system and configure itself optimally for best speed on your system before picking up where the checkpoint left off. Subsequent launches will allow you to skip the test as the configuration for your system is saved to the checkpoint when exited correctly (Ctrl + C at the terminal).
+palsearch was programmed and designed for anyone else to pick it up and continue the search, either from scratch or from where I've left off. Simply download `palsearch.exe` from the [releases page](https://github.com/erad84/palsearch/releases/tag/v0.4.0) as well as the 3 txt files found in the `run` folder. Choosing "n" on first start will allow palsearch to benchmark your system and configure itself optimally for best speed on your system before picking up where the checkpoint left off. Subsequent launches will allow you to skip the test as the configuration for your system is saved to the checkpoint when exited correctly (Ctrl + C at the terminal).
 
 ![A palsearch screenshot while the search was running](assets/palsearch-screenshot.png)
 *A palsearch screenshot while the search was running.*
@@ -39,7 +39,7 @@ On an AMD Ryzen 7 5800X3D, 32 GB of RAM, and an AMD Radeon RX 9070 XT, the publi
 
 palsearch is written in Rust. Mark Williams directed the work inside Cursor (now Grok Build). An AI coding assistant wrote and revised the code under that direction. The assistant is not the author.
 
-The search that produced this repository's proof log is version 0.3.0. The binary used for that run was built for AMD Zen 3 (`target-cpu=znver3`). A normal build does not need that flag:
+The search that produced this repository's proof log is version 0.3.0. The current release binary is 0.4.0 (same search engine, with `--planted` and `--weak-pal` verification switches added). The binary is built for AMD Zen 3 (`target-cpu=znver3`). A normal build does not need that flag:
 
 ```
 cargo build --release
@@ -137,6 +137,8 @@ During the search, a job of at least 20 seconds that waited on its helpers for m
 | `--proof PATH` | Proof log. Default `proof.txt`. |
 | `--verify` | Check the proof log instead of searching. |
 | `--samples N` | With `--verify`, how many segments and blocks to search again. Default 3. |
+| `--planted` | Run planted-solution controls on the CPU and, when a GPU is present, on both shader widths. Does not search. |
+| `--weak-pal` | Run pruned-vs-unpruned and brute-force agreement on small lengths. Does not search. |
 
 `palsearch --help` prints the same list.
 
@@ -163,6 +165,34 @@ sha256 e5cb9365fe23caa60820f536b3b5177c73d5c8d31714b780d2f1a68c69ca170f
 ```
 
 `palsearch --verify` checks the chain, recomputes every logged hit, and searches sample segments and blocks again. Do that before trusting the bound. The fingerprint recorded for numbers that reached the decimal test is `prune-2adic`.
+
+### How the search is verified
+
+The release binary can run the same controls without building from source:
+
+- `palsearch --planted` — plants known decimal palindromes (via an additive offset \(c = P_0 - N_0\)) across all four dense families (5, 7, 9, F) at lengths 20, 40, 80, 100, 120, and 142 hex digits on the CPU (24 cases), and at lengths 40, 80, 120, and 142 through both GPU shader widths when a GPU is present (16 cases). Both suites were run and passed (24/24 on CPU, 16/16 on GPU).
+- `palsearch --weak-pal` — checks that adding 5-adic bitmaps and Bloom cuts produces the exact same leaves and hits as the unpruned search on lengths 8, 10, 12, and 14 across all four dense families, and matches an independent brute-force scan over shifted candidates. This was run and passed.
+
+`cargo test` covers the same planted and weak-palindrome runners, plus:
+
+- **CPU vs. GPU exactness:** tests in `src/gpu.rs` (`gpu_matches_cpu_exactly`, `gpu_matches_cpu_at_every_memory_budget`, `gpu_matches_cpu_with_every_bitmap_buffer`, `gpu_matches_cpu_with_the_bloom_layers`, `gpu_matches_cpu_with_every_shader_size`) verify that the GPU shaders and GPU-built Bloom filters match the CPU bit-for-bit.
+- **Sparse path and proof log:** tests in `src/long.rs` (including `sparse_bounds_never_reject_exact_length_around_threshold` across lengths 1998–2050, which was run and passed) verify exact and outward-rounded bounds; tests in `src/proof.rs` and `src/verify.rs` check the SHA-256 chain and segment verification.
+
+Run `cargo test --release` for the unit suite, or `palsearch --planted` / `palsearch --weak-pal` on the release binary.
+
+### Why each pruning step is sound
+
+- **Dense path (families 5, 7, 9, and F through 142 hex digits):** every pruning test uses exact integer arithmetic—no floating-point rounding. Once the leading \(m\) decimal digits of a subtree are locked (identical between the subtree's minimum and maximum), the reversed leading digits must match the known low bits modulo \(2^m\) and the reachable residues modulo \(5^j\). Both the exact 5-adic bitmaps and the Bloom filters are built from the exact set of reachable residues; a Bloom filter can only produce false positives (keeping an extra node to inspect), never false negatives. Leaves are checked exactly modulo \(5^j\) and then against the full decimal representation.
+- **Sparse path (families 1 and 3 in `src/long.rs`):** uses exact integer arithmetic through `EXACT_MAX_HEX = 2000`. Past 2000 hex digits, it bounds \(16^{n-1}\) with outward-rounded intervals (`lo <= exact <= hi`), which can only lock fewer leading digits and keep extra nodes, never reject a valid palindrome.
+
+### Independent verification
+
+To verify the published bound:
+
+1. Download the release binary (or clone this repository, inspect `src/`, and build with `cargo build --release`).
+2. Run `palsearch --planted` and `palsearch --weak-pal` to confirm the planted-solution and pruned-vs-unpruned controls pass (no Rust toolchain required when using the release binary). Optionally also run `cargo test --release` after building from source.
+3. Run `palsearch --verify --proof run/proof.txt --samples 10` (or any sample count) to check the SHA-256 chain, confirm `proof_head` matches `run/checkpoint.txt`, and re-search random proven segments and blocks.
+4. Spot-check small lengths against an independent implementation (such as a short Python brute-force script or another published engine like Mudit Atrey's `tripal`).
 
 ## This run
 

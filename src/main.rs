@@ -46,6 +46,10 @@ struct Config {
     hit: PathBuf,
     proof: PathBuf,
     verify: bool,
+    /// Run planted-solution controls instead of searching.
+    planted: bool,
+    /// Run pruned-vs-unpruned / weak-palindrome agreement instead of searching.
+    weak_pal: bool,
     samples: usize,
     gpu: GpuMode,
     gpu_int: Option<IntWidth>,
@@ -794,11 +798,22 @@ fn main() {
         Ok(()) => println!("Priority: {} (--priority to change).", config.priority.name()),
         Err(error) => println!("Priority: could not set {} ({error}); left as it was.", config.priority.name()),
     }
-    if config.verify {
+    if config.verify || config.planted || config.weak_pal {
         let threads = config
             .threads
             .unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get()));
-        std::process::exit(verify::run(&config.proof, config.samples, threads));
+        let mut code = 0i32;
+        if config.verify {
+            code |= verify::run(&config.proof, config.samples, threads);
+        }
+        if config.planted {
+            code |= prune::run_planted(threads);
+            code |= gpu::run_planted(threads);
+        }
+        if config.weak_pal {
+            code |= prune::run_weak_pal(threads);
+        }
+        std::process::exit(code);
     }
     // Held for the rest of main so sleep cannot interrupt a long search.
     let _stay_awake = cpu::stay_awake();
@@ -2989,6 +3004,8 @@ fn parse_args() -> Result<Config, String> {
         hit: PathBuf::from("hit.txt"),
         proof: PathBuf::from("proof.txt"),
         verify: false,
+        planted: false,
+        weak_pal: false,
         samples: 3,
         gpu: GpuMode::Auto,
         gpu_int: None,
@@ -3018,6 +3035,8 @@ fn parse_args() -> Result<Config, String> {
             "--hit" => config.hit = PathBuf::from(take_string(&mut args, "--hit")?),
             "--proof" => config.proof = PathBuf::from(take_string(&mut args, "--proof")?),
             "--verify" => config.verify = true,
+            "--planted" => config.planted = true,
+            "--weak-pal" => config.weak_pal = true,
             "--gpu" => {
                 let text = take_string(&mut args, "--gpu")?;
                 config.gpu = match text.to_ascii_lowercase().as_str() {
@@ -3104,6 +3123,8 @@ Usage:
             [--priority idle|below|normal|above|high]
             [--checkpoint PATH] [--hit PATH] [--proof PATH]
   palsearch --verify [--proof PATH] [--samples N] [--threads N] [--priority ...]
+  palsearch --planted [--threads N] [--priority ...]
+  palsearch --weak-pal [--threads N] [--priority ...]
 
 Switches:
   --threads N            CPU worker threads (at least 1). Skips the startup
@@ -3139,6 +3160,10 @@ Switches:
   --verify               Check the proof log instead of searching.
   --samples N            With --verify: how many random segments and blocks
                          to search again and compare (default 3).
+  --planted              Run planted-solution controls on the CPU and, when a
+                         GPU is present, on both shader widths. Does not search.
+  --weak-pal             Run pruned-vs-unpruned and brute-force agreement on
+                         small lengths. Does not search.
   --help, -h             Show this text.
 
 What it is for:

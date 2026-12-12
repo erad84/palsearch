@@ -7,7 +7,8 @@
 //! and the decimal check on each, so a faulty GPU can only waste time. Any GPU
 //! error makes the caller fall back to the CPU and redo the unit there.
 
-use crate::prune::{dec_len, mod_p5, BloomShape, State, Tree, MAX_DL};
+use crate::prune::{dec_len, default_cut_layers, mod_p5, BloomShape, State, Tree, MAX_DL};
+use crate::search::FAMILIES;
 use std::collections::VecDeque;
 use std::fmt;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
@@ -823,7 +824,6 @@ fn amd_rdna4_or_newer(vendor: u32, device: u32, name: &str) -> bool {
 
 impl Gpu {
     /// Open the best GPU: Vulkan first, then DX12. `Err` if neither works.
-    #[cfg(test)]
     pub fn open() -> Result<Gpu, GpuError> {
         if std::env::var("PALSEARCH_BACKEND").is_ok_and(|backend| backend == "dx12") {
             return Self::open_with(wgpu::Backends::DX12);
@@ -835,7 +835,6 @@ impl Gpu {
         }
     }
 
-    #[cfg(test)]
     pub fn open_with(backends: wgpu::Backends) -> Result<Gpu, GpuError> {
         let instance = Self::instance(backends);
         let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
@@ -3506,7 +3505,6 @@ pub fn frontier(tree: &Tree, d0: usize, a: u128, b: u128, halted: &dyn Fn() -> b
 
 /// Search `[a, b)` with the GPU doing the bottom levels. Returns `Ok(None)`
 /// if halted, and an error if the GPU failed (the caller redoes the range).
-#[cfg(test)]
 pub fn search_range(
     gpu_tree: &mut GpuTree,
     width: IntWidth,
@@ -4096,6 +4094,112 @@ pub fn stream(
     result
 }
 
+/// Plant known decimal palindromes and confirm both GPU shader widths find
+/// every one. Exit code 0 on success; skips with 0 when no GPU is present.
+pub fn run_planted(cut_threads: usize) -> i32 {
+    let gpu = match Gpu::open() {
+        Ok(gpu) => Arc::new(gpu),
+        Err(err) => {
+            println!("Planted solutions (GPU): no GPU ({err}); skipped.");
+            return 0;
+        }
+    };
+    let never = || false;
+    let lengths = [40usize, 80, 120, 142];
+    let cut_threads = cut_threads.max(1);
+    let mut found = 0usize;
+    let mut failed = false;
+    println!(
+        "Planted solutions (GPU): {} lengths × 4 dense families = {} cases.",
+        lengths.len(),
+        lengths.len() * 4
+    );
+    for family in 2..6 {
+        for &n in &lengths {
+            let f = (n - 1) / 2;
+            let start = f.saturating_sub(14);
+            let digits: Vec<u8> = (0..f)
+                .map(|k| ((k * 3 + family * 7 + n) % 4) as u8)
+                .collect();
+            let (c_limbs, c_low, part, leaf_index) =
+                crate::prune::plant_for_digits(family, n, start, &digits);
+            let mut tree = Tree::with_prefix(&FAMILIES[family], n, start, part);
+            let layers = default_cut_layers(&tree, 64 << 20);
+            tree.build_cuts(&layers, cut_threads);
+            tree.apply_offset(&c_limbs, c_low);
+            if tree.dead {
+                println!(
+                    "FAIL family {} n={n}: planted solution killed in prefix",
+                    FAMILIES[family].name
+                );
+                failed = true;
+                continue;
+            }
+            let tree = Arc::new(tree);
+            let mut gpu_tree = match gpu.prepare(&tree) {
+                Ok(prepared) => prepared,
+                Err(err) => {
+                    println!(
+                        "FAIL family {} n={n}: GPU prepare ({err})",
+                        FAMILIES[family].name
+                    );
+                    failed = true;
+                    continue;
+                }
+            };
+            let a = leaf_index.saturating_sub(4096);
+            let b = (leaf_index + 4096).min(tree.count);
+            let mut widths_ok = true;
+            for width in gpu.widths() {
+                match search_range(&mut gpu_tree, width, a, b, &never) {
+                    Ok(Some(found_visit)) if found_visit.hits.contains(&leaf_index) => {}
+                    Ok(Some(_)) => {
+                        println!(
+                            "FAIL family {} n={n} {}: planted solution missed",
+                            FAMILIES[family].name,
+                            width.name()
+                        );
+                        widths_ok = false;
+                        failed = true;
+                    }
+                    Ok(None) => {
+                        println!(
+                            "FAIL family {} n={n} {}: search returned None",
+                            FAMILIES[family].name,
+                            width.name()
+                        );
+                        widths_ok = false;
+                        failed = true;
+                    }
+                    Err(err) => {
+                        println!(
+                            "FAIL family {} n={n} {}: {err}",
+                            FAMILIES[family].name,
+                            width.name()
+                        );
+                        widths_ok = false;
+                        failed = true;
+                    }
+                }
+            }
+            if widths_ok {
+                println!(
+                    "PASS family {} n={n} leaf={leaf_index}",
+                    FAMILIES[family].name
+                );
+                found += 1;
+            }
+        }
+    }
+    if failed || found != lengths.len() * 4 {
+        println!("Result: FAIL ({found}/{} found)", lengths.len() * 4);
+        1
+    } else {
+        println!("Result: PASS ({found}/{} found)", lengths.len() * 4);
+        0
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -4192,6 +4296,12 @@ mod tests {
             let found = search_range(&mut gpu_tree, IntWidth::W32, a, b, &never).unwrap().unwrap();
             assert_eq!(found.leaves, cpu.leaves);
         }
+    }
+
+    #[test]
+    #[ignore]
+    fn gpu_finds_planted_solutions_at_full_size() {
+        assert_eq!(run_planted(4), 0);
     }
 
     /// Between jobs: a level more when the GPU waited for its helpers, a

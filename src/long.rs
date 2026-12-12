@@ -838,4 +838,20 @@ mod tests {
         }
         assert!(total > 0);
     }
+
+    #[test]
+    fn sparse_bounds_never_reject_exact_length_around_threshold() {
+        let never = || false;
+        for family in 0..2 {
+            let mut cache = PowerCache::default();
+            for n in [1998usize, 1999, 2000, 2001, 2002, 2050] {
+                let exact = search(family, n, &never);
+                let top = cache.get(n - 1, PRECISION_LIMBS).clone();
+                let bounded = search_bounded(family, n, &top, &never).expect("bounds decide every node");
+                assert_eq!(bounded.hits, exact.hits, "family {} n={n}", FAMILIES[family].name);
+                assert_eq!(bounded.leaves, exact.leaves, "family {} n={n}", FAMILIES[family].name);
+                assert!(bounded.nodes >= exact.nodes, "family {} n={n}", FAMILIES[family].name);
+            }
+        }
+    }
 }
