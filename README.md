@@ -187,12 +187,19 @@ Run `cargo test --release` for the unit suite, or `palsearch --planted` / `palse
 
 ### Independent verification
 
-To verify the published bound:
+To verify the published bound with the release binary (no Rust toolchain required):
 
-1. Download the release binary (or clone this repository, inspect `src/`, and build with `cargo build --release`).
-2. Run `palsearch --planted` and `palsearch --weak-pal` to confirm the planted-solution and pruned-vs-unpruned controls pass (no Rust toolchain required when using the release binary). Optionally also run `cargo test --release` after building from source.
+1. Download `palsearch.exe` from the [releases page](https://github.com/erad84/palsearch/releases/tag/v0.4.0) and the three files in `run/`.
+2. Run `palsearch --planted` and `palsearch --weak-pal` to confirm the planted-solution and pruned-vs-unpruned controls pass.
 3. Run `palsearch --verify --proof run/proof.txt --samples 10` (or any sample count) to check the SHA-256 chain, confirm `proof_head` matches `run/checkpoint.txt`, and re-search random proven segments and blocks.
 4. Spot-check small lengths against an independent implementation (such as a short Python brute-force script or another published engine like Mudit Atrey's `tripal`).
+
+To verify by building from source with Rust:
+
+1. Clone this repository, inspect `src/`, and build with `cargo build --release` (on Windows with spaces in the path, build via a junction without spaces, as noted above).
+2. Run the unit suite with `cargo test --release`. That includes the same planted-solution and weak-palindrome runners as the CLI switches, plus CPU-vs-GPU exactness, sparse-bound, and proof-log tests.
+3. Optionally run the ignored GPU planted-solution test with `cargo test --release gpu_finds_planted_solutions_at_full_size -- --ignored` on a machine with a supported GPU.
+4. Run the built binary with `--planted`, `--weak-pal`, and `--verify` as above.
 
 ## This run
 
@@ -288,6 +295,7 @@ About five and a half weeks, from 2 November 2026 to this publication. The proof
 - **13 November.** First GPU session in the proof log: 64-bit shaders, 8 dense threads, and a 20% share for families 1 and 3. Dashboard, below-normal priority, and the 5% sparse setting. Measured that day, in tree nodes: 2.34×10^8 per second, then 3.39×10^8 after two batches were kept in flight, then 3.70×10^8.
 - **17 November.** Combined CPU and GPU bench measured 1.43×10^9 nodes per second (1.28×10^9 during the sweep). A GPU-only slice of family F at 120 hex digits measured 1.57×10^9 at 29 levels and 1.61×10^9 at 28. The bench on this machine moved toward 0 dense CPU threads beside the GPU.
 - **8–10 December.** Shader tuning on the RX 9070 XT. A fixed slice of family F at 120 hex digits measured 2.14×10^9 to 2.18×10^9 nodes per second. The saved bench on 10 December recorded 2.19×10^9 with 0 dense threads, and the live search that day was about 2.0×10^9. Bucketed Infinity Cache probing was tried and left off. One lowest-priority thread for families 1 and 3 was added beside the GPU. The startup bench gained the helper sweep described above, and a starved GPU was allowed to add helpers with no fixed ceiling, giving the same number of dense workers back on the next job.
+- **12 December.** Planted-solution and weak-palindrome verification controls were added, exposed as `--planted` and `--weak-pal` on the release binary as well as through `cargo test`, and published as v0.4.0. The search bound and proof log were left unchanged.
 
 From the first GPU measurement on 13 November, 2.34×10^8 nodes per second, to 2.18×10^9 on 10 December, the search became 9.3 times as fast, a gain of 832%. Both of those figures count tree nodes. The 3 November figure counts candidates, so it is not part of that comparison.
 
